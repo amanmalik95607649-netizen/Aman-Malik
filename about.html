@@ -1,0 +1,43 @@
+// This function runs on the SERVER (Netlify), never in the browser.
+// It uses the Razorpay Key Secret, which must NEVER be exposed to the client.
+const Razorpay = require("razorpay");
+
+exports.handler = async (event) => {
+  if (event.httpMethod !== "POST") {
+    return { statusCode: 405, body: "Method Not Allowed" };
+  }
+
+  try {
+    const { amount, receipt } = JSON.parse(event.body);
+
+    if (!amount || amount <= 0) {
+      return { statusCode: 400, body: JSON.stringify({ error: "Invalid amount" }) };
+    }
+
+    const instance = new Razorpay({
+      key_id: process.env.RAZORPAY_KEY_ID,
+      key_secret: process.env.RAZORPAY_KEY_SECRET,
+    });
+
+    const order = await instance.orders.create({
+      amount: Math.round(amount * 100), // Razorpay expects paise
+      currency: "INR",
+      receipt: receipt || `receipt_${Date.now()}`,
+    });
+
+    return {
+      statusCode: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        razorpayOrderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+      }),
+    };
+  } catch (err) {
+    return {
+      statusCode: 500,
+      body: JSON.stringify({ error: err.message || "Failed to create Razorpay order" }),
+    };
+  }
+};

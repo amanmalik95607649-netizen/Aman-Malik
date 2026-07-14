@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin — Aman Elite</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css" />
+<style>
+  .admin-wrap { max-width: 1000px; margin: 0 auto; padding: 60px 20px 100px; }
+  .login-box {
+    max-width: 380px; margin: 120px auto; background: var(--surface);
+    border: 1px solid var(--line); padding: 40px 32px; text-align: center;
+  }
+  .login-box input {
+    width: 100%; background: var(--bg); border: 1px solid var(--line);
+    color: var(--ivory); padding: 14px; font-size: 16px; margin: 18px 0; font-family: var(--sans);
+  }
+  .order-card {
+    background: var(--surface); border: 1px solid var(--line);
+    padding: 24px; margin-bottom: 20px;
+  }
+  .order-card .top-row {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 16px; padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .order-card .oid { font-family: var(--serif); font-size: 22px; color: var(--gold-soft); }
+  .status-pill {
+    display: inline-block; padding: 5px 14px; font-size: 11px; letter-spacing: 0.08em;
+    text-transform: uppercase; border: 1px solid var(--gold-dim); color: var(--gold-soft);
+  }
+  .status-pill.shipped { border-color: var(--rose); color: var(--rose-soft); }
+  .status-pill.delivered { border-color: #6fae7a; color: #9fd4a8; }
+  .order-card .detail-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr));
+    gap: 12px; font-size: 14px; color: var(--muted); margin-bottom: 18px;
+  }
+  .order-card .detail-grid strong { color: var(--ivory); display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-dim); margin-bottom: 3px; }
+  .order-card .tracking-row {
+    display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+    background: var(--bg-alt); padding: 16px; margin-bottom: 14px;
+  }
+  .order-card input[type="text"] {
+    background: var(--bg); border: 1px solid var(--line); color: var(--ivory);
+    padding: 10px 12px; font-family: var(--sans); flex: 1; min-width: 160px;
+  }
+  .order-card .action-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .order-card .action-row button {
+    padding: 12px 20px; font-size: 13px; border: none; cursor: pointer;
+    font-family: var(--sans); font-weight: 500; letter-spacing: 0.04em;
+  }
+  .btn-ship { background: var(--gold); color: #16110a; }
+  .btn-deliver { background: #4a7a52; color: #eafcec; }
+  .btn-ship:disabled, .btn-deliver:disabled { opacity: 0.4; cursor: not-allowed; }
+  #loadingMsg, #noOrders { text-align: center; color: var(--muted); padding: 60px 0; }
+</style>
+</head>
+<body>
+  <div class="ambient-glow"><span class="blob-1"></span><span class="blob-2"></span><span class="blob-3"></span></div>
+
+  <div id="loginScreen" class="login-box">
+    <h2 style="margin-bottom:10px;">Admin Login</h2>
+    <p style="font-size:14px;">Enter your admin password to continue.</p>
+    <input type="password" id="adminPassword" placeholder="Password" />
+    <button id="loginBtn" class="btn btn-gold" style="width:100%;justify-content:center;">Login</button>
+    <p id="loginError" style="color:var(--rose-soft);font-size:13px;display:none;margin-top:10px;">Incorrect password.</p>
+  </div>
+
+  <div id="dashboard" class="admin-wrap" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:30px;flex-wrap:wrap;gap:14px;">
+      <h1 style="font-size:28px;">Orders Dashboard</h1>
+      <button id="refreshBtn" class="btn btn-outline">Refresh</button>
+    </div>
+    <div id="loadingMsg">Loading orders...</div>
+    <div id="noOrders" style="display:none;">No orders yet.</div>
+    <div id="ordersList"></div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="db.js"></script>
+  <script>
+    const loginScreen = document.getElementById("loginScreen");
+    const dashboard = document.getElementById("dashboard");
+    const adminPasswordInput = document.getElementById("adminPassword");
+    const loginBtn = document.getElementById("loginBtn");
+    const loginError = document.getElementById("loginError");
+
+    // Session-only login (re-asks password every new browser session)
+    async function tryLogin() {
+      const entered = adminPasswordInput.value;
+      const hash = await sha256Hex(entered);
+      if (hash === window.APP_CONFIG.ADMIN_PASSWORD_HASH) {
+        sessionStorage.setItem("ae_admin_ok", "1");
+        loginScreen.style.display = "none";
+        dashboard.style.display = "block";
+        loadOrders();
+      } else {
+        loginError.style.display = "block";
+      }
+    }
+    loginBtn.addEventListener("click", tryLogin);
+    adminPasswordInput.addEventListener("keydown", (e) => { if (e.key === "Enter") tryLogin(); });
+
+    if (sessionStorage.getItem("ae_admin_ok") === "1") {
+      loginScreen.style.display = "none";
+      dashboard.style.display = "block";
+      loadOrders();
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadOrders);
+
+    async function loadOrders() {
+      const listEl = document.getElementById("ordersList");
+      const loadingMsg = document.getElementById("loadingMsg");
+      const noOrders = document.getElementById("noOrders");
+      loadingMsg.style.display = "block";
+      noOrders.style.display = "none";
+      listEl.innerHTML = "";
+
+      try {
+        const orders = await fetchAllOrders();
+        loadingMsg.style.display = "none";
+        if (!orders.length) {
+          noOrders.style.display = "block";
+          return;
+        }
+        orders.forEach((o) => listEl.appendChild(renderOrderCard(o)));
+      } catch (err) {
+        loadingMsg.textContent = "Failed to load orders: " + err.message;
+      }
+    }
+
+    function renderOrderCard(o) {
+      const card = document.createElement("div");
+      card.className = "order-card";
+
+      const statusClass = o.delivery_status === "Shipped" ? "shipped" : o.delivery_status === "Delivered" ? "delivered" : "";
+
+      card.innerHTML = `
+        <div class="top-row">
+          <div class="oid">${o.order_id}</div>
+          <span class="status-pill ${statusClass}">${o.delivery_status || "Processing"}</span>
+        </div>
+        <div class="detail-grid">
+          <div><strong>Customer</strong>${o.customer_name || "-"}</div>
+          <div><strong>Phone</strong>${o.phone || "-"}</div>
+          <div><strong>Address</strong>${o.address || "-"}</div>
+          <div><strong>Pincode</strong>${o.pincode || "-"}</div>
+          <div><strong>Product</strong>${o.product_name || "-"}</div>
+          <div><strong>Price</strong>&#8377;${o.price || "-"}</div>
+          <div><strong>Payment</strong>${o.payment_method || "-"} (${o.payment_status || "-"})</div>
+          <div><strong>Order Date</strong>${o.order_date ? new Date(o.order_date).toLocaleString("en-IN") : "-"}</div>
+        </div>
+        <div class="tracking-row">
+          <input type="text" class="awb-input" placeholder="AWB / Tracking Number" value="${o.tracking_awb || ""}" />
+          <input type="file" class="photo-input" accept="image/*" />
+          ${o.tracking_photo_url ? `<a href="${o.tracking_photo_url}" target="_blank" style="color:var(--gold-soft);font-size:13px;">View current photo</a>` : ""}
+        </div>
+        <div class="action-row">
+          <button class="btn-ship">Mark as Shipped</button>
+          <button class="btn-deliver">Mark as Delivered</button>
+        </div>
+      `;
+
+      const awbInput = card.querySelector(".awb-input");
+      const photoInput = card.querySelector(".photo-input");
+      const shipBtn = card.querySelector(".btn-ship");
+      const deliverBtn = card.querySelector(".btn-deliver");
+
+      shipBtn.addEventListener("click", async () => {
+        const awb = awbInput.value.trim();
+        const file = photoInput.files[0];
+        if (!awb) { alert("Please enter the AWB / tracking number first."); return; }
+        shipBtn.disabled = true;
+        shipBtn.textContent = "Saving...";
+        try {
+          let photoUrl = o.tracking_photo_url || "";
+          if (file) {
+            photoUrl = await uploadTrackingPhoto(file, o.order_id);
+          }
+          await updateOrderTracking(o.order_id, awb, photoUrl);
+          await updateDeliveryStatus(o.order_id, "Shipped");
+          loadOrders();
+        } catch (err) {
+          alert("Failed: " + err.message);
+          shipBtn.disabled = false;
+          shipBtn.textContent = "Mark as Shipped";
+        }
+      });
+
+      deliverBtn.addEventListener("click", async () => {
+        deliverBtn.disabled = true;
+        deliverBtn.textContent = "Saving...";
+        try {
+          await updateDeliveryStatus(o.order_id, "Delivered");
+          loadOrders();
+        } catch (err) {
+          alert("Failed: " + err.message);
+          deliverBtn.disabled = false;
+          deliverBtn.textContent = "Mark as Delivered";
+        }
+      });
+
+      return card;
+    }
+  </script>
+</body>
+</html>

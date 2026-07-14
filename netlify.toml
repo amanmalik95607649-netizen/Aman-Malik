@@ -1,0 +1,89 @@
+// AMAN ELITE — Supabase database helpers
+// Requires: <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+// loaded BEFORE this file, and config.js loaded before that.
+
+const _sb = window.supabase.createClient(
+  window.APP_CONFIG.SUPABASE_URL,
+  window.APP_CONFIG.SUPABASE_ANON_KEY
+);
+
+// Generates a sequential-looking order id like AE-00001
+async function generateOrderId() {
+  const { count, error } = await _sb
+    .from("orders")
+    .select("*", { count: "exact", head: true });
+  const next = (count || 0) + 1;
+  return "AE-" + String(next).padStart(5, "0");
+}
+
+async function insertOrder(order) {
+  const { data, error } = await _sb.from("orders").insert([order]).select();
+  if (error) throw error;
+  return data[0];
+}
+
+async function fetchOrderByIdOrPhone(query) {
+  const q = query.trim();
+  const { data, error } = await _sb
+    .from("orders")
+    .select("*")
+    .or(`order_id.eq.${q},phone.eq.${q}`)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+async function fetchAllOrders() {
+  const { data, error } = await _sb
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+async function updateOrderTracking(orderId, awb, photoUrl) {
+  const { error } = await _sb
+    .from("orders")
+    .update({ tracking_awb: awb, tracking_photo_url: photoUrl })
+    .eq("order_id", orderId);
+  if (error) throw error;
+}
+
+async function updateDeliveryStatus(orderId, status) {
+  const { error } = await _sb
+    .from("orders")
+    .update({ delivery_status: status })
+    .eq("order_id", orderId);
+  if (error) throw error;
+}
+
+async function updatePaymentStatus(orderId, status) {
+  const { error } = await _sb
+    .from("orders")
+    .update({ payment_status: status })
+    .eq("order_id", orderId);
+  if (error) throw error;
+}
+
+// Uploads a tracking photo to Supabase Storage bucket "tracking-photos"
+// and returns its public URL.
+async function uploadTrackingPhoto(file, orderId) {
+  const fileExt = file.name.split(".").pop();
+  const filePath = `${orderId}-${Date.now()}.${fileExt}`;
+  const { error: uploadError } = await _sb.storage
+    .from("tracking-photos")
+    .upload(filePath, file, { upsert: true });
+  if (uploadError) throw uploadError;
+
+  const { data } = _sb.storage.from("tracking-photos").getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
+async function sha256Hex(text) {
+  const enc = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", enc);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
