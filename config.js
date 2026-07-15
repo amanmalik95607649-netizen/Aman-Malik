@@ -10,7 +10,7 @@ window.APP_CONFIG = {
   RAZORPAY_KEY_ID: "rzp_test_TCvkjUa63S1pyF",
   WHATSAPP_NUMBER: "919205417408",
   SITE_URL: "https://aman-malik.vercel.app",
-  META_PIXEL_ID: "YOUR_PIXEL_ID_HERE",
+  META_PIXEL_ID: "1351882487088034",
   // SHA-256 hash of the admin password (never store the plain password here).
   ADMIN_PASSWORD_HASH: "c21feab3ac5c49f18ebf7a0791d998ff1057c29854eca13b99d7f1b4e84ae0b8",
 };
